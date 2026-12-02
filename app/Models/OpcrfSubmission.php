@@ -43,6 +43,7 @@ class OpcrfSubmission extends Model
     protected $fillable = [
         'user_id',
         'opcrf_part',
+        'opcrf_year',
         'reference',
         'opcrf_template_id',
         'employee_name',
@@ -72,6 +73,7 @@ class OpcrfSubmission extends Model
 
     protected $casts = [
         'opcrf_part' => 'integer',
+        'opcrf_year' => 'integer',
         'submitted_at' => 'datetime',
         'file_updated_at' => 'datetime',
         'approved_at' => 'datetime',
@@ -204,7 +206,16 @@ class OpcrfSubmission extends Model
      */
     protected static function booted(): void
     {
-        // `created`, not `creating`: the row's id is only assigned once the
+        static::creating(function (self $submission): void {
+            if ($submission->opcrf_year === null) {
+                $submittedAt = $submission->submitted_at;
+                $submission->opcrf_year = $submittedAt instanceof DateTimeInterface
+                    ? (int) $submittedAt->format('Y')
+                    : (int) now()->format('Y');
+            }
+        });
+
+        // `created`, not `creating`:  the row's id is only assigned once the
         // INSERT has run, and the reference is derived from it. Minting it
         // in `creating` would read a null id, hand every submission the same
         // "…-00000", and spin forever against the unique index.
@@ -893,14 +904,18 @@ class OpcrfSubmission extends Model
             || in_array($this->status, [self::STATUS_APPROVED, self::STATUS_FOR_COMPLIANCE], true);
     }
 
-    public static function latestApprovedPartOneFor(User $user): ?self
+    public static function latestApprovedPartOneFor(User $user, ?int $year = null): ?self
     {
-        return self::query()
+        $query = self::query()
             ->where('user_id', $user->id)
             ->where('opcrf_part', self::PART_ONE)
-            ->approved()
-            ->latest('id')
-            ->first();
+            ->approved();
+
+        if ($year !== null) {
+            $query->where('opcrf_year', $year);
+        }
+
+        return $query->latest('id')->first();
     }
 
     /**

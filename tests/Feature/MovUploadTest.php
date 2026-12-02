@@ -1159,6 +1159,48 @@ class MovUploadTest extends TestCase
         Storage::disk('local')->assertExists($kept->stored_path);
     }
 
+    public function test_archiving_a_mov_file_hides_it_without_deleting_it_and_can_be_restored(): void
+    {
+        Storage::fake('local');
+        $this->seedChecklist();
+        $staff = $this->staff();
+        $requirement = $this->wfpRequirement();
+
+        $component = Livewire::actingAs($staff)
+            ->test(MovUploader::class)
+            ->call('openUpload', $requirement->id)
+            ->set('document', UploadedFile::fake()->create('2026-evidence.jpg', 20, 'image/jpeg'))
+            ->call('upload')
+            ->assertHasNoErrors();
+
+        $picture = UserMov::forUser($staff)->firstOrFail();
+        $storedPath = $picture->stored_path;
+
+        $component->call('archiveFile', $picture->id)
+            ->assertSee('Archived files (1)');
+
+        $picture->refresh();
+        $this->assertNotNull($picture->archived_at);
+        Storage::disk('local')->assertExists($storedPath);
+
+        $line = collect($component->instance()->tree())
+            ->flatMap(fn (array $part): array => $part['categories'])
+            ->flatMap(fn (array $category): array => $category['movs'])
+            ->firstWhere('id', $requirement->id);
+        $this->assertSame(0, $line['count']);
+
+        $component->call('openArchivedFiles')
+            ->assertSee('Archived MOV files')
+            ->assertSee('2026-evidence.jpg')
+            ->assertSee('Uploaded '.now()->format('Y'));
+
+        $component->call('restoreArchivedFile', $picture->id)
+            ->assertSee('Archived files (0)');
+
+        $this->assertNull($picture->fresh()->archived_at);
+        Storage::disk('local')->assertExists($storedPath);
+    }
+
     public function test_removing_the_last_picture_makes_the_mov_incomplete_again(): void
     {
         Storage::fake('local');

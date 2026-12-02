@@ -142,6 +142,8 @@ class MovUploader extends Component
      */
     public ?int $replacingId = null;
 
+    public bool $showArchivedFiles = false;
+
     /**
      * Toast text after an upload or a removal; cleared once shown, so a poll
      * never re-fires it.
@@ -260,7 +262,9 @@ class MovUploader extends Component
     {
         $this->assertStaffMember();
 
-        $picture = UserMov::forUser(Auth::user())->findOrFail($documentId);
+        $picture = UserMov::forUser(Auth::user())
+            ->whereNull('archived_at')
+            ->findOrFail($documentId);
         $this->uploadingFor = $picture->mov_requirement_id;
         $this->replacingId = $picture->id;
         $this->documents = [];
@@ -384,7 +388,7 @@ class MovUploader extends Component
         $action = $isReplacing ? 'replaced' : 'added';
         $this->successMessage = $requirement->label().' — '.count($savedFiles).' '
             .Str::plural('file', count($savedFiles)).' '.$action.' ('
-            .UserMov::forUser(Auth::user())->where('mov_requirement_id', $requirement->id)->count()
+            .UserMov::forUser(Auth::user())->whereNull('archived_at')->where('mov_requirement_id', $requirement->id)->count()
             .' total).';
     }
 
@@ -414,6 +418,63 @@ class MovUploader extends Component
     public function cancelRemove(): void
     {
         $this->removingId = null;
+    }
+
+    public function archiveFile(int $documentId): void
+    {
+        $this->assertStaffMember();
+
+        $picture = UserMov::forUser(Auth::user())
+            ->whereNull('archived_at')
+            ->findOrFail($documentId);
+        $picture->forceFill(['archived_at' => now()])->save();
+
+        $this->removingId = null;
+        unset($this->tree, $this->sections, $this->scope, $this->progress, $this->archivedFiles);
+        $this->successMessage = $picture->original_name.' moved to archived files.';
+    }
+
+    public function openArchivedFiles(): void
+    {
+        $this->assertStaffMember();
+        $this->showArchivedFiles = true;
+        unset($this->archivedFiles);
+    }
+
+    public function closeArchivedFiles(): void
+    {
+        $this->showArchivedFiles = false;
+    }
+
+    public function restoreArchivedFile(int $documentId): void
+    {
+        $this->assertStaffMember();
+
+        $picture = UserMov::forUser(Auth::user())
+            ->whereNotNull('archived_at')
+            ->findOrFail($documentId);
+        $picture->forceFill(['archived_at' => null])->save();
+
+        unset($this->tree, $this->sections, $this->scope, $this->progress, $this->archivedFiles);
+        $this->successMessage = $picture->original_name.' restored to the MOV checklist.';
+    }
+
+    #[Computed]
+    public function archivedFiles()
+    {
+        return UserMov::forUser(Auth::user())
+            ->whereNotNull('archived_at')
+            ->with(['requirement.category.part'])
+            ->orderByDesc('uploaded_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    public function archivedFileCount(): int
+    {
+        return UserMov::forUser(Auth::user())
+            ->whereNotNull('archived_at')
+            ->count();
     }
 
     /**
@@ -447,6 +508,7 @@ class MovUploader extends Component
 
         /** @var Collection<int, Collection<int, UserMov>> $pictures */
         $pictures = UserMov::forUser(Auth::user())
+            ->whereNull('archived_at')
             ->with('reviewer')
             ->oldest('id')
             ->get()
@@ -601,13 +663,15 @@ class MovUploader extends Component
         // DISTINCT requirements: several files on one MOV still complete
         // one requirement, not several.
         $done = UserMov::forUser(Auth::user())
+            ->whereNull('archived_at')
             ->whereIn('mov_requirement_id', MovRequirement::query()->active()->required()->select('id'))
             ->distinct()
             ->count('mov_requirement_id');
 
-        $pictures = UserMov::forUser(Auth::user())->count();
+        $pictures = UserMov::forUser(Auth::user())->whereNull('archived_at')->count();
 
         $returned = UserMov::forUser(Auth::user())
+            ->whereNull('archived_at')
             ->where('status', UserMov::STATUS_RETURNED)
             ->count();
 
@@ -646,6 +710,7 @@ class MovUploader extends Component
         $evidenced = [];
 
         foreach (UserMov::forUser(Auth::user())
+            ->whereNull('archived_at')
             ->whereIn('mov_requirement_id', MovRequirement::query()->active()->select('id'))
             ->distinct()
             ->pluck('mov_requirement_id') as $requirementId) {

@@ -51,7 +51,7 @@ class EnsureOpcrfPartIsOpen
 
         if (
             $partNumber > OpcrfSchedule::PART_ONE
-            && OpcrfSubmission::latestApprovedPartOneFor($user) === null
+            && OpcrfSubmission::latestApprovedPartOneFor($user, OpcrfAccess::currentYear()) === null
         ) {
             return redirect()
                 ->route('opcrf.index')

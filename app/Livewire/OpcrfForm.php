@@ -165,6 +165,7 @@ class OpcrfForm extends Component
         $submission = DB::transaction(function () use ($attributes): OpcrfSubmission {
             $query = OpcrfSubmission::query()
                 ->where('user_id', Auth::id())
+                ->where('opcrf_year', OpcrfAccess::currentYear())
                 ->where('opcrf_part', OpcrfSubmission::PART_ONE)
                 ->latest('id')
                 ->lockForUpdate();
@@ -189,6 +190,7 @@ class OpcrfForm extends Component
                 ...$attributes,
                 'user_id' => Auth::id(),
                 'opcrf_part' => OpcrfSubmission::PART_ONE,
+                'opcrf_year' => OpcrfAccess::currentYear(),
                 'submitted_at' => now(),
             ]);
         });
@@ -205,6 +207,7 @@ class OpcrfForm extends Component
     {
         return OpcrfSubmission::query()
             ->where('user_id', Auth::id())
+            ->where('opcrf_year', OpcrfAccess::currentYear())
             ->where('opcrf_part', OpcrfSubmission::PART_ONE)
             ->latest('id')
             ->first();

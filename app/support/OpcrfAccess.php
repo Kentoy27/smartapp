@@ -120,7 +120,7 @@ class OpcrfAccess
         $at ??= now();
 
         $schedule = self::scheduleFor($year, $part);
-        $completed = self::isCompleted($user, $part);
+        $completed = self::isCompleted($user, $part, $year);
 
         $status = $schedule !== null
             ? $schedule->statusAt($at)
@@ -437,11 +437,16 @@ class OpcrfAccess
      * Has this user already handed in this Part? A returned submission does
      * not count as done — it is back in their hands to be revised.
      */
-    public static function isCompleted(User $user, int $part): bool
+    public static function isCompleted(User $user, int $part, ?int $year = null): bool
     {
-        return OpcrfSubmission::query()
-            ->where('user_id', $user->id)
-            ->where(function (Builder $submissions) use ($part): void {
+        $query = OpcrfSubmission::query()
+            ->where('user_id', $user->id);
+
+        if ($year !== null) {
+            $query->where('opcrf_year', $year);
+        }
+
+        return $query->where(function (Builder $submissions) use ($part): void {
                 $submissions->where('opcrf_part', $part);
 
                 if (in_array($part, [

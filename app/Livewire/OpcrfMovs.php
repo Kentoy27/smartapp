@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\OpcrfSubmission;
+use App\Support\OpcrfAccess;
 use App\Support\OpcrfSubmissionWorkbook;
 use App\Support\OpcrfTemplatePersonalizer;
 use Illuminate\Support\Facades\Auth;
@@ -38,6 +39,8 @@ class OpcrfMovs extends Component
     {
         abort_unless(Auth::check(), 404);
 
+        $this->year = OpcrfAccess::currentYear();
+
         $revisionId = request()->query('revision');
 
         if ($revisionId !== null) {
@@ -66,6 +69,8 @@ class OpcrfMovs extends Component
     public ?int $viewingId = null;
 
     public bool $showArchived = false;
+
+    public int $year = 0;
 
     /**
      * The staff member's revised workbook (.xlsx), replacing the returned
@@ -112,6 +117,7 @@ class OpcrfMovs extends Component
     public function submissions()
     {
         return OpcrfSubmission::where('user_id', Auth::id())
+            ->where('opcrf_year', $this->year ?: OpcrfAccess::currentYear())
             ->whereNull('archived_at')
             ->with('latestReview.reviewer')
             ->orderByDesc('submitted_at')
@@ -123,11 +129,43 @@ class OpcrfMovs extends Component
     public function archivedSubmissions()
     {
         return OpcrfSubmission::where('user_id', Auth::id())
+            ->where('opcrf_year', $this->year ?: OpcrfAccess::currentYear())
             ->whereNotNull('archived_at')
             ->with('latestReview.reviewer')
             ->orderByDesc('archived_at')
             ->orderByDesc('id')
             ->paginate($this->perPage, ['*'], 'archivedPage');
+    }
+
+    public function selectYear(int $year): void
+    {
+        if ($year < 2000 || $year > 2999) {
+            $year = OpcrfAccess::currentYear();
+        }
+
+        $this->year = $year;
+        $this->resetPage();
+        $this->resetPage('archivedPage');
+        unset($this->submissions, $this->archivedSubmissions);
+    }
+
+    public function availableYears(): array
+    {
+        $years = OpcrfSubmission::where('user_id', Auth::id())
+            ->whereNotNull('opcrf_year')
+            ->distinct()
+            ->pluck('opcrf_year')
+            ->map(fn ($year): int => (int) $year)
+            ->all();
+
+        $years = array_values(array_unique(array_merge(
+            OpcrfAccess::years(),
+            $years,
+        )));
+
+        rsort($years);
+
+        return $years;
     }
 
     public function toggleArchived(): void

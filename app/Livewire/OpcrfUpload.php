@@ -283,6 +283,7 @@ class OpcrfUpload extends Component
     {
         return OpcrfSubmission::query()
             ->where('user_id', Auth::id())
+            ->where('opcrf_year', OpcrfAccess::currentYear())
             ->where('opcrf_part', $part)
             ->latest('id')
             ->first();
@@ -365,7 +366,7 @@ class OpcrfUpload extends Component
         $user = Auth::user();
 
         return $user instanceof User
-            ? OpcrfSubmission::latestApprovedPartOneFor($user)
+            ? OpcrfSubmission::latestApprovedPartOneFor($user, OpcrfAccess::currentYear())
             : null;
     }
 
@@ -733,6 +734,7 @@ class OpcrfUpload extends Component
             // generated from — so that is what it records. Part 2-4
             // submissions are filed from their own guarded Part pages.
             'opcrf_part' => OpcrfSubmission::PART_ONE,
+            'opcrf_year' => OpcrfAccess::currentYear(),
             'opcrf_template_id' => $template?->id,
             'reviewer_id' => $reviewer->id,
             'employee_name' => (string) $validated['employee_name'],
@@ -838,6 +840,7 @@ class OpcrfUpload extends Component
             $submission = OpcrfSubmission::create([
                 'user_id' => Auth::id(),
                 'opcrf_part' => OpcrfSubmission::FULL_WORKBOOK,
+                'opcrf_year' => OpcrfAccess::currentYear(),
                 'reviewer_id' => $validator->id,
                 'assigned_to' => $validator->id,
                 ...$partOneData,

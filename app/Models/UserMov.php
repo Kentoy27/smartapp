@@ -43,6 +43,7 @@ class UserMov extends Model
         'status',
         'remarks',
         'uploaded_at',
+        'archived_at',
         'reviewed_by',
         'reviewed_at',
     ];
@@ -52,6 +53,7 @@ class UserMov extends Model
         return [
             'size_bytes' => 'integer',
             'uploaded_at' => 'datetime',
+            'archived_at' => 'datetime',
             'reviewed_at' => 'datetime',
         ];
     }

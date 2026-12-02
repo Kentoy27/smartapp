@@ -50,7 +50,7 @@ class OpcrfParts extends Component
 
         $now = now();
         $parts = OpcrfAccess::allParts($user, $year, $now);
-        $hasApprovedPartOne = OpcrfSubmission::latestApprovedPartOneFor($user) !== null;
+        $hasApprovedPartOne = OpcrfSubmission::latestApprovedPartOneFor($user, $year) !== null;
         $groupStates = array_values(array_filter(
             $parts,
             fn(array $part): bool => in_array($part['part'], [2, 3, 4], true),

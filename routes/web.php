@@ -607,7 +607,7 @@ Route::middleware(['auth'])->group(function () {
                 $part
             ),
             'fullDownloadAvailable' => OpcrfPartOne::fullTemplateAvailable()
-                && OpcrfSubmission::latestApprovedPartOneFor($user) !== null,
+                && OpcrfSubmission::latestApprovedPartOneFor($user, OpcrfAccess::currentYear()) !== null,
             'notice' => session('opcrfPartNotice'),
         ]);
     })->name('opcrf.part')->where('part', '[1-4]')->middleware('opcrf.part');
@@ -664,7 +664,7 @@ Route::middleware(['auth'])->group(function () {
         // The full workbook is also needed during the shared Parts 2–4 term.
         // Re-check both entry points here; the dashboard and Part pages are
         // only conveniences, not authorization boundaries.
-        $approvedPartOne = OpcrfSubmission::latestApprovedPartOneFor($user);
+        $approvedPartOne = OpcrfSubmission::latestApprovedPartOneFor($user, OpcrfAccess::currentYear());
         $partOneAccessible = OpcrfAccess::canAccess($user, OpcrfSchedule::PART_ONE);
         $includeAllParts = OpcrfPartOne::fullTemplateAvailable()
             && $approvedPartOne !== null;

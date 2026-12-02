@@ -21,7 +21,13 @@
                 <h2 id="mov-progress-title">MOV Submission Progress</h2>
                 <p>{{ $progress['done'] }} of {{ $progress['required'] }} required MOVs completed</p>
             </div>
-            <strong>{{ $progress['percent'] }}%</strong>
+            <div style="display:flex; align-items:center; gap:12px">
+                <strong>{{ $progress['percent'] }}%</strong>
+                <button type="button" class="btn-ghost btn-ghost--small" wire:click="openArchivedFiles">
+                    <x-icon name="archive" :size="14" />
+                    <span>Archived files ({{ $this->archivedFileCount() }})</span>
+                </button>
+            </div>
         </div>
         <div
             class="mov-progress-panel__track"
@@ -148,6 +154,14 @@
                                                     @endif
                                                     <button type="button" class="btn-ghost btn-ghost--small" wire:click="beginReplace({{ $picture['id'] }})">
                                                         <x-icon name="upload" :size="14" /><span>Replace</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        class="btn-ghost btn-ghost--small"
+                                                        wire:click="archiveFile({{ $picture['id'] }})"
+                                                        title="Archive {{ $picture['name'] }}"
+                                                    >
+                                                        <x-icon name="archive" :size="14" /><span>Archive</span>
                                                     </button>
                                                     <button
                                                         type="button"
@@ -313,5 +327,71 @@
             <h1>Select a MOV from the sidebar</h1>
             <p>Choose a Part, category, and MOV to view its evidence and submission status.</p>
         </section>
+    @endif
+
+    @if ($showArchivedFiles)
+        <div
+            class="modal-backdrop is-open"
+            wire:key="mov-archived-files-modal"
+            wire:click.self="closeArchivedFiles"
+            role="presentation"
+        >
+            <section class="modal" role="dialog" aria-modal="true" aria-labelledby="mov-archived-files-title">
+                <div class="modal-head">
+                    <div>
+                        <h2 id="mov-archived-files-title">Archived MOV files</h2>
+                        <p class="role-modal-description">Archived files are grouped by upload year. Restoring a file returns it to its MOV checklist.</p>
+                    </div>
+                    <button type="button" class="modal-close" wire:click="closeArchivedFiles" aria-label="Close archived files">×</button>
+                </div>
+                <div class="modal-form">
+                    @forelse ($this->archivedFiles->groupBy(fn ($file) => $file->uploaded_at?->format('Y') ?? $file->created_at->format('Y')) as $uploadYear => $files)
+                        <section class="mov-archive-year" aria-labelledby="mov-archive-year-{{ $uploadYear }}">
+                            <h3 id="mov-archive-year-{{ $uploadYear }}">Uploaded {{ $uploadYear }}</h3>
+                            <div class="table-wrap">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">File</th>
+                                            <th scope="col">MOV</th>
+                                            <th scope="col">Archived</th>
+                                            <th scope="col">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($files as $file)
+                                            <tr wire:key="archived-mov-{{ $file->id }}">
+                                                <td>{{ $file->original_name }}</td>
+                                                <td>{{ $file->requirement?->trail() ?? 'MOV requirement unavailable' }}</td>
+                                                <td>{{ $file->archived_at?->format('M j, Y') ?? '—' }}</td>
+                                                <td>
+                                                    <div class="mov-evidence-actions">
+                                                        @if ($file->fileExists())
+                                                            @if (in_array(strtolower(pathinfo($file->original_name, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'webp', 'pdf'], true))
+                                                                <a class="btn-ghost btn-ghost--small" href="{{ route('mov.view', $file->id) }}" target="_blank" rel="noopener">
+                                                                    <x-icon name="eye" :size="14" /><span>View</span>
+                                                                </a>
+                                                            @endif
+                                                            <a class="btn-ghost btn-ghost--small" href="{{ route('mov.download', $file->id) }}">
+                                                                <x-icon name="download" :size="14" /><span>Download</span>
+                                                            </a>
+                                                        @endif
+                                                        <button type="button" class="btn-ghost btn-ghost--small" wire:click="restoreArchivedFile({{ $file->id }})">
+                                                            <x-icon name="upload" :size="14" /><span>Restore</span>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    @empty
+                        <p class="card-text">No archived MOV files yet. Use Archive beside a file to move it here without deleting it.</p>
+                    @endforelse
+                </div>
+            </section>
+        </div>
     @endif
 </div>

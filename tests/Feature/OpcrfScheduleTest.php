@@ -942,6 +942,16 @@ class OpcrfScheduleTest extends TestCase
         $this->assertStringContainsString('OPCRF Commitment is complete', $html);
     }
 
+    public function test_a_2026_submission_does_not_complete_the_2027_part(): void
+    {
+        $staff = $this->staff();
+        $submission = $this->submission($staff, ['opcrf_year' => 2026]);
+
+        $this->assertTrue(OpcrfAccess::isCompleted($staff, 1, 2026));
+        $this->assertFalse(OpcrfAccess::isCompleted($staff, 1, 2027));
+        $this->assertSame(2026, $submission->opcrf_year);
+    }
+
     public function test_a_returned_submission_does_not_count_as_a_completed_part(): void
     {
         $reviewer = $this->superadmin();

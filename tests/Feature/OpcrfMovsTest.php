@@ -68,6 +68,7 @@ class OpcrfMovsTest extends TestCase
             'accomplishments' => 'Accomplished objective 1',
             'self_rating' => 4.5,
             'remarks' => null,
+            'opcrf_year' => \App\Support\OpcrfAccess::currentYear(),
             'submitted_at' => now()->subDay(),
         ]);
     }
@@ -84,6 +85,25 @@ class OpcrfMovsTest extends TestCase
             // MOVs tooling is gone from the staff flow entirely.
             ->assertDontSee('Upload your MOVs')
             ->assertDontSee('MOVs');
+    }
+
+    public function test_the_table_can_switch_between_submission_years(): void
+    {
+        $user = $this->staffUser();
+        $submission2026 = $this->createSubmission($user);
+        $submission2026->update(['opcrf_year' => 2026, 'review_period' => 'January to December 2026']);
+
+        $submission2027 = $this->createSubmission($user);
+        $submission2027->update(['opcrf_year' => 2027, 'review_period' => 'January to December 2027']);
+
+        Livewire::actingAs($user)
+            ->test(OpcrfMovs::class)
+            ->call('selectYear', 2026)
+            ->assertSee('January to December 2026')
+            ->assertDontSee('January to December 2027')
+            ->call('selectYear', 2027)
+            ->assertSee('January to December 2027')
+            ->assertDontSee('January to December 2026');
     }
 
     public function test_the_table_lists_only_the_users_own_submissions(): void

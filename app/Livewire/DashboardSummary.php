@@ -42,7 +42,7 @@ class DashboardSummary extends Component
         $canAccessOpcrfTemplate = $user?->canAccessOpcrfTemplate() ?? false;
         $hasApprovedPartOne = $canAccessOpcrfTemplate
             && $user instanceof User
-            && OpcrfSubmission::latestApprovedPartOneFor($user) !== null;
+            && OpcrfSubmission::latestApprovedPartOneFor($user, OpcrfAccess::currentYear()) !== null;
 
         return view('livewire.dashboard.summary', [
             'isSuperAdmin' => $isSuperAdmin,

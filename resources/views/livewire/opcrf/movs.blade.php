@@ -20,7 +20,17 @@
     {{-- SUBMISSIONS TABLE ----}}
     <div class="card">
         <div class="card-head">
-            <div class="card-title">Your OPCRF submissions</div>
+            <div class="card-title">Your OPCRF submissions — {{ $year }}</div>
+            <div style="display:flex; align-items:center; gap:8px">
+                <select
+                    class="form-select"
+                    aria-label="OPCRF year"
+                    wire:change="selectYear($event.target.value)"
+                >
+                    @foreach ($this->availableYears() as $opcrfYear)
+                        <option value="{{ $opcrfYear }}" @selected($year === $opcrfYear)>{{ $opcrfYear }}</option>
+                    @endforeach
+                </select>
             <button
                 type="button"
                 class="btn-ghost"
@@ -30,6 +40,7 @@
                 <x-icon name="archive" :size="14" />
                 <span>Archived</span>
             </button>
+            </div>
         </div>
         @if ($this->submissions->isEmpty())
             <p class="card-text">
