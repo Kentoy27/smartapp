@@ -475,7 +475,7 @@
                         <label for="formSchoolDivision">School Division</label>
                         <select
                             id="formSchoolDivision"
-                            wire:model="school_division"
+                            wire:model.live="school_division"
                             @class(['error' => $errors->has('school_division')])
                         >
                             <option value="">Select School Division</option>

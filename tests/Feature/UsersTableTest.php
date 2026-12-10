@@ -404,6 +404,26 @@ class UsersTableTest extends TestCase
         $this->assertFalse($user->is_superadmin); // never created as superadmin
     }
 
+    public function test_selecting_a_school_division_loads_its_schools_immediately(): void
+    {
+        $admin = User::factory()->create(['is_superadmin' => false, 'role' => 'administrator']);
+        [$firstDivision, $firstSchool] = $this->createDivisionWithSchool();
+        [$secondDivision, $secondSchool] = $this->createDivisionWithSchool();
+        $firstSchool->update(['name' => 'First Division School']);
+        $secondSchool->update(['name' => 'Second Division School']);
+
+        Livewire::actingAs($admin)
+            ->test('users-table')
+            ->call('openCreateModal')
+            ->set('school_division', (string) $firstDivision->id)
+            ->assertSee($firstSchool->name)
+            ->assertDontSee($secondSchool->name)
+            ->set('school_division', (string) $secondDivision->id)
+            ->assertSee($secondSchool->name)
+            ->assertDontSee($firstSchool->name)
+            ->assertSet('school_id_choice', '');
+    }
+
     /**
      * The account's name is what an OPCRF upload is matched against, so a
      * superadmin has to be able to correct it — a wrong or missing name
