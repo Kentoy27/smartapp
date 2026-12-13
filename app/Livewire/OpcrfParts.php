@@ -37,7 +37,7 @@ class OpcrfParts extends Component
         abort_if($user === null || !$user->canAccessStaffPages(), 404);
 
         $year = OpcrfAccess::currentYear();
-        $readOnly = $user->role === 'viewer';
+        $readOnly = $user->hasRole('viewer') && ! $user->hasRole('user');
         if ($readOnly) {
             return view('livewire.opcrf.parts', [
                 'year' => $year,

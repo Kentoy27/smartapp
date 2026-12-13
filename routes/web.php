@@ -6,6 +6,9 @@ use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\ForcedPasswordChangeController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\OsdsResourceController;
+use App\Http\Controllers\OsdsPmisController;
+use App\Http\Controllers\OsdsRmeaController;
 use App\Models\AipPlan;
 use App\Models\AipReview;
 use App\Models\MonthlyExpenditureMatrix;
@@ -151,6 +154,31 @@ Route::middleware(['auth'])->group(function () {
 
         return back();
     })->name('division.switch');
+
+    foreach (OsdsResourceController::sidebarResources() as $slug => $resource) {
+        Route::get('/osds/resources/'.$slug, [OsdsResourceController::class, 'show'])
+            ->defaults('resource', $slug)
+            ->name($resource['route']);
+    }
+    Route::get('/osds/resources/dedp-abridged', [OsdsResourceController::class, 'show'])
+        ->defaults('resource', 'dedp-abridged')
+        ->name('osds.resources.dedp-abridged');
+    Route::get('/osds/resources/qbedp-aligned-dedp/preview', [OsdsResourceController::class, 'previewQbedp'])
+        ->name('osds.resources.qbedp-aligned-dedp.preview');
+
+    Route::get('/osds/pmis-wfp/template', [OsdsPmisController::class, 'downloadTemplate'])
+        ->name('osds.pmis.template');
+    Route::get('/osds/pmis-wfp/draft', [OsdsPmisController::class, 'downloadDraft'])
+        ->name('osds.pmis.draft.download');
+    Route::get('/osds/pmis-wfp/uploaded', [OsdsPmisController::class, 'downloadUploadedWorkbook'])
+        ->name('osds.pmis.uploaded.download');
+
+    Route::get('/osds/rmea/template', [OsdsRmeaController::class, 'downloadTemplate'])
+        ->name('osds.rmea.template');
+    Route::get('/osds/rmea/draft', [OsdsRmeaController::class, 'downloadDraft'])
+        ->name('osds.rmea.draft.download');
+    Route::get('/osds/rmea/uploaded', [OsdsRmeaController::class, 'downloadUploadedOriginal'])
+        ->name('osds.rmea.uploaded.download');
 
     /* ------------------------------------------------------------------
      * Profile — the same page for every signed-in account.
@@ -1127,7 +1155,7 @@ Route::middleware(['auth'])->group(function () {
         // financial division, not the other high-school division's.
         $preparedBy = User::query()
             ->where('school_id', $school->id)
-            ->where('role', 'user')
+            ->withRole('user')
             ->orderBy('name')
             ->orderBy('username')
             ->get()
@@ -1294,7 +1322,7 @@ Route::middleware(['auth'])->group(function () {
             ? $user
             : User::query()
                 ->where('school_id', $matrix->school_id)
-                ->where('role', 'user')
+                ->withRole('user')
                 ->orderBy('name')
                 ->orderBy('username')
                 ->get()
@@ -1451,7 +1479,7 @@ Route::middleware(['auth'])->group(function () {
             ? $user
             : User::query()
                 ->where('school_id', $plan->school_id)
-                ->where('role', 'user')
+                ->withRole('user')
                 ->orderBy('name')
                 ->orderBy('username')
                 ->get()

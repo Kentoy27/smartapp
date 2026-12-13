@@ -214,14 +214,14 @@
 
                 <form wire:submit="updateRole" class="modal-form">
                     <p class="role-modal-description">
-                        Choose a new role for <strong>{{ $roleUsername }}</strong>.
+                        Select all roles for <strong>{{ $roleUsername }}</strong>. Their permissions will be combined.
                     </p>
 
                     <div class="field">
-                        <label>Role</label>
+                        <label>Roles</label>
                         <div class="role-picker" x-cloak>
                             <label class="role-option">
-                                <input type="radio" name="selectedRole" value="user" wire:model="selectedRole">
+                                <input type="checkbox" name="selectedRoles[]" value="user" wire:model="selectedRoles">
                                 <span class="role-option-body">
                                     <strong>SH</strong>
                                     <small>Standard access, no admin rights</small>
@@ -229,7 +229,7 @@
                             </label>
 
                             <label class="role-option">
-                                <input type="radio" name="selectedRole" value="viewer" wire:model="selectedRole">
+                                <input type="checkbox" name="selectedRoles[]" value="viewer" wire:model="selectedRoles">
                                 <span class="role-option-body">
                                     <strong>SDS Viewer / Validator</strong>
                                     <small>Validate full OPCRF workbooks and review district records</small>
@@ -237,7 +237,7 @@
                             </label>
 
                             <label class="role-option">
-                                <input type="radio" name="selectedRole" value="bookkeeper" wire:model="selectedRole">
+                                <input type="checkbox" name="selectedRoles[]" value="bookkeeper" wire:model="selectedRoles">
                                 <span class="role-option-body">
                                     <strong>Bookkeeper</strong>
                                     <small>Check account titles and codes on the school’s WFP</small>
@@ -245,7 +245,7 @@
                             </label>
 
                             <label class="role-option">
-                                <input type="radio" name="selectedRole" value="budget" wire:model="selectedRole">
+                                <input type="checkbox" name="selectedRoles[]" value="budget" wire:model="selectedRoles">
                                 <span class="role-option-body">
                                     <strong>Budget</strong>
                                     <small>Review submitted plans, set and certify school allotments</small>
@@ -253,7 +253,7 @@
                             </label>
 
                             <label class="role-option">
-                                <input type="radio" name="selectedRole" value="psds" wire:model="selectedRole">
+                                <input type="checkbox" name="selectedRoles[]" value="psds" wire:model="selectedRoles">
                                 <span class="role-option-body">
                                     <strong>PSDS</strong>
                                     <small>Monitor AIP, OPCRF, and WFP submissions of schools in assigned districts</small>
@@ -261,7 +261,31 @@
                             </label>
 
                             <label class="role-option">
-                                <input type="radio" name="selectedRole" value="administrator" wire:model="selectedRole">
+                                <input type="checkbox" name="selectedRoles[]" value="cid" wire:model="selectedRoles">
+                                <span class="role-option-body">
+                                    <strong>CID</strong>
+                                    <small>Curriculum and Instruction Division role</small>
+                                </span>
+                            </label>
+
+                            <label class="role-option">
+                                <input type="checkbox" name="selectedRoles[]" value="sgod" wire:model="selectedRoles">
+                                <span class="role-option-body">
+                                    <strong>SGOD</strong>
+                                    <small>School Governance and Operations Division role</small>
+                                </span>
+                            </label>
+
+                            <label class="role-option">
+                                <input type="checkbox" name="selectedRoles[]" value="osds" wire:model="selectedRoles">
+                                <span class="role-option-body">
+                                    <strong>OSDS</strong>
+                                    <small>Office of the Schools Division Superintendent role</small>
+                                </span>
+                            </label>
+
+                            <label class="role-option">
+                                <input type="checkbox" name="selectedRoles[]" value="administrator" wire:model="selectedRoles">
                                 <span class="role-option-body">
                                     <strong>Administrator</strong>
                                     <small>Full access to administrative pages and user management</small>
@@ -269,14 +293,15 @@
                             </label>
 
                             <label class="role-option">
-                                <input type="radio" name="selectedRole" value="superadmin" wire:model="selectedRole">
+                                <input type="checkbox" name="selectedRoles[]" value="superadmin" wire:model="selectedRoles">
                                 <span class="role-option-body">
                                     <strong>Super Admin</strong>
                                     <small>Full system access, can manage accounts</small>
                                 </span>
                             </label>
                         </div>
-                        @error('selectedRole') <div class="error-text">{{ $message }}</div> @enderror
+                        @error('selectedRoles') <div class="error-text">{{ $message }}</div> @enderror
+                        @error('selectedRoles.*') <div class="error-text">{{ $message }}</div> @enderror
                     </div>
 
                     <div class="modal-actions">
@@ -376,19 +401,18 @@
 
             <form wire:submit="saveUser" class="modal-form">
                 @if (auth()->user()?->hasAdminAccess())
-                    {{-- ROLE FIRST: it decides the shape of the rest of the
-                         form. Picking SH reveals the Division → School →
-                         School ID cascade below; the other roles have no
-                         school, so those fields disappear. --}}
+                    {{-- Role assignments are additive; selecting more than
+                         one combines each role's defined permissions. --}}
                     <div class="field">
-                        <label>Role</label>
+                        <label>Roles</label>
+                        <div class="field-hint">Select every role this account should have. Permissions from selected roles are combined.</div>
                         <div class="role-picker" x-cloak>
                             <label class="role-option">
                                 <input
-                                    type="radio"
-                                    name="role"
+                                    type="checkbox"
+                                    name="roles[]"
                                     value="user"
-                                    wire:model.live="role"
+                                    wire:model.live="roles"
                                 >
                                 <span class="role-option-body">
                                     <strong>SH</strong>
@@ -398,10 +422,10 @@
 
                             <label class="role-option">
                                 <input
-                                    type="radio"
-                                    name="role"
+                                    type="checkbox"
+                                    name="roles[]"
                                     value="viewer"
-                                    wire:model.live="role"
+                                    wire:model.live="roles"
                                 >
                                 <span class="role-option-body">
                                     <strong>SDS Viewer / Validator</strong>
@@ -411,10 +435,10 @@
 
                             <label class="role-option">
                                 <input
-                                    type="radio"
-                                    name="role"
+                                    type="checkbox"
+                                    name="roles[]"
                                     value="bookkeeper"
-                                    wire:model.live="role"
+                                    wire:model.live="roles"
                                 >
                                 <span class="role-option-body">
                                     <strong>Bookkeeper</strong>
@@ -424,10 +448,10 @@
 
                             <label class="role-option">
                                 <input
-                                    type="radio"
-                                    name="role"
+                                    type="checkbox"
+                                    name="roles[]"
                                     value="budget"
-                                    wire:model.live="role"
+                                    wire:model.live="roles"
                                 >
                                 <span class="role-option-body">
                                     <strong>Budget</strong>
@@ -437,10 +461,10 @@
 
                             <label class="role-option">
                                 <input
-                                    type="radio"
-                                    name="role"
+                                    type="checkbox"
+                                    name="roles[]"
                                     value="psds"
-                                    wire:model.live="role"
+                                    wire:model.live="roles"
                                 >
                                 <span class="role-option-body">
                                     <strong>PSDS</strong>
@@ -449,11 +473,35 @@
                             </label>
 
                             <label class="role-option">
+                                <input type="checkbox" name="roles[]" value="cid" wire:model.live="roles">
+                                <span class="role-option-body">
+                                    <strong>CID</strong>
+                                    <small>Curriculum and Instruction Division role</small>
+                                </span>
+                            </label>
+
+                            <label class="role-option">
+                                <input type="checkbox" name="roles[]" value="sgod" wire:model.live="roles">
+                                <span class="role-option-body">
+                                    <strong>SGOD</strong>
+                                    <small>School Governance and Operations Division role</small>
+                                </span>
+                            </label>
+
+                            <label class="role-option">
+                                <input type="checkbox" name="roles[]" value="osds" wire:model.live="roles">
+                                <span class="role-option-body">
+                                    <strong>OSDS</strong>
+                                    <small>Office of the Schools Division Superintendent role</small>
+                                </span>
+                            </label>
+
+                            <label class="role-option">
                                 <input
-                                    type="radio"
-                                    name="role"
+                                    type="checkbox"
+                                    name="roles[]"
                                     value="superadmin"
-                                    wire:model.live="role"
+                                    wire:model.live="roles"
                                 >
                                 <span class="role-option-body">
                                     <strong>Super Admin</strong>
@@ -462,8 +510,8 @@
                             </label>
                         </div>
 
-                        {{-- Server-side truth: the radio clicks dispatch $wire.set --}}
-                        <input type="hidden" wire:model="isSuperadmin">
+                        @error('roles') <div class="error-text">{{ $message }}</div> @enderror
+                        @error('roles.*') <div class="error-text">{{ $message }}</div> @enderror
                     </div>
                 @endif
 
@@ -520,7 +568,7 @@
                          as it is picked; the administrator can take it off
                          like any other school, and a list left empty for a
                          new account falls back to the base school. --}}
-                    @if ($this->role === 'bookkeeper')
+                    @if (in_array('bookkeeper', $roles, true))
                         @include('livewire.partials.assigned-schools-field', [
                             'label' => 'Assigned Schools',
                             'hint' => 'The schools whose WFP and expenditure records this Bookkeeper checks. The base school above joins the list when picked; remove a school to revoke access to its records.',
@@ -571,7 +619,7 @@
                      school currently in a chosen district is in view, so no
                      school is ever assigned individually. Required: a PSDS
                      without a district monitors nothing. --}}
-                @if ($this->role === 'psds')
+                @if (in_array('psds', $roles, true))
                     @include('livewire.partials.assigned-districts-field', [
                         'label' => 'Assigned District(s)',
                         'hint' => 'Select each district this PSDS supervises. Every selection is added above; remove any district using its chip.',

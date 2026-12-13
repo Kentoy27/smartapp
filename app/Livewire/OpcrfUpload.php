@@ -301,7 +301,7 @@ class OpcrfUpload extends Component
         if ($configured !== '') {
             $normalizedConfigured = $this->normalizeRouteUsername($configured);
             $validator = User::query()
-                ->where('role', 'viewer')
+                ->withRole('viewer')
                 ->where('is_superadmin', false)
                 ->orderBy('username')
                 ->get()
@@ -313,7 +313,7 @@ class OpcrfUpload extends Component
         }
 
         return User::query()
-            ->where('role', 'viewer')
+            ->withRole('viewer')
             ->where('is_superadmin', false)
             ->orderBy('username')
             ->first();

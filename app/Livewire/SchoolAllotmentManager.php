@@ -1421,7 +1421,7 @@ class SchoolAllotmentManager extends Component
                 'district',
                 'users' => fn ($query) => $query
                     ->with('school.divisionSettings')
-                    ->where('role', 'user')
+                    ->withRole('user')
                     ->orderBy('name')
                     ->orderBy('username'),
             ])
@@ -1464,7 +1464,7 @@ class SchoolAllotmentManager extends Component
                         ->orWhere('school_id', 'like', $like)
                         ->orWhereHas('district', fn ($district) => $district->where('name', 'like', $like))
                         ->orWhereHas('users', fn ($user) => $user
-                            ->where('role', 'user')
+                            ->withRole('user')
                             ->where(fn ($user) => $user
                                 ->where('name', 'like', $like)
                                 ->orWhere('username', 'like', $like)));
@@ -1499,7 +1499,7 @@ class SchoolAllotmentManager extends Component
     private function schoolIdsWithHead(string $division): array
     {
         return User::query()
-            ->where('role', 'user')
+            ->withRole('user')
             ->whereNotNull('school_id')
             ->with('school.divisionSettings')
             ->get(['id', 'school_id', 'role', 'is_superadmin', 'school_level', 'school_sublevel', 'division_access'])

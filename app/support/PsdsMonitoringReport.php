@@ -276,7 +276,7 @@ final class PsdsMonitoringReport
     {
         $headIds = User::query()
             ->where('school_id', $schoolId)
-            ->where('role', 'user')
+            ->withRole('user')
             ->where('is_superadmin', false)
             ->pluck('id');
 
@@ -433,7 +433,7 @@ final class PsdsMonitoringReport
 
         $schoolHeads = User::query()
             ->whereIn('school_id', $schoolIds)
-            ->where('role', 'user')
+            ->withRole('user')
             ->where('is_superadmin', false)
             ->get(['id', 'school_id']);
 
@@ -1013,7 +1013,7 @@ final class PsdsMonitoringReport
     {
         return $query
             ->whereIn('school_id', $schoolIds)
-            ->where('role', 'user')
+            ->withRole('user')
             ->where('is_superadmin', false);
     }
 

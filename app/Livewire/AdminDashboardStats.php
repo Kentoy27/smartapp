@@ -47,7 +47,7 @@ class AdminDashboardStats extends Component
     public function schoolHeads(): int
     {
         return User::query()
-            ->where('role', 'user')
+            ->withRole('user')
             ->where('is_superadmin', false)
             ->count();
     }

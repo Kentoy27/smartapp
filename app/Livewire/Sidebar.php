@@ -10,6 +10,7 @@ use App\Models\OpcrfSubmission;
 use App\Models\User;
 use App\Models\UserMov;
 use App\Models\WfpPlan;
+use App\Http\Controllers\OsdsResourceController;
 use App\Support\SchoolDivision;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -671,6 +672,22 @@ class Sidebar extends Component
                         'children' => $divisionChildren,
                     ];
                 }
+            }
+        }
+
+        $user = Auth::user();
+        if ($user instanceof User && OsdsResourceController::canAccessResources($user)) {
+            $resourceOrder = 30;
+
+            foreach (OsdsResourceController::sidebarResources() as $path => $resource) {
+                $items[] = [
+                    'label' => $resource['title'],
+                    'route' => $resource['route'],
+                    'path' => 'resources-'.$path,
+                    'icon' => 'file-text',
+                    'section' => 'Resources',
+                    'order' => $resourceOrder++,
+                ];
             }
         }
 

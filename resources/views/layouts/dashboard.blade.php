@@ -481,6 +481,8 @@
             display: flex;
             align-items: center;
             gap: 10px;
+            min-width: 0;
+            width: 100%;
             padding: 9px 14px;
             color: var(--text-faint);
             text-decoration: none;
@@ -488,6 +490,19 @@
             transition: background 0.15s, color 0.15s;
             border-left: 3px solid transparent;
             white-space: nowrap;
+        }
+
+        .sidebar .nav-item > span:not(.icon):not(.nav-badge):not(.nav-item-chevron) {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .sidebar .nav-item--resource > span:not(.icon) {
+            white-space: normal;
+            overflow: visible;
+            text-overflow: clip;
+            line-height: 1.2;
         }
 
         .sidebar .nav-item:hover {
@@ -1601,7 +1616,8 @@
             background: var(--primary-soft);
         }
 
-        .role-option input[type="radio"] {
+        .role-option input[type="radio"],
+        .role-option input[type="checkbox"] {
             width: auto;
             min-width: 0;
             margin-top: 3px;

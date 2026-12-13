@@ -719,7 +719,7 @@ class BudgetLineItemAllotment extends Component
 
         return User::query()
             ->where('school_id', $school->id)
-            ->where('role', 'user')
+            ->withRole('user')
             ->orderBy('name')
             ->orderBy('username')
             ->get()

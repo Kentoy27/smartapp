@@ -4,9 +4,11 @@ namespace App\Models;
 
 use App\Support\SchoolDivision;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -48,6 +50,76 @@ class User extends Authenticatable
         'signature_updated_at' => 'datetime',
         'division_access' => 'array',
     ];
+
+    /**
+     * Additional role assignments that contribute permissions to this
+     * account. `users.role` remains the primary role for compatibility.
+     */
+    public function assignedRoles(): HasMany
+    {
+        return $this->hasMany(UserRole::class)->orderBy('id');
+    }
+
+    /**
+     * Roles assigned to this account, with a legacy fallback for rows that
+     * predate the role-assignment table or are written outside the UI.
+     *
+     * @return array<int, string>
+     */
+    public function roleNames(): array
+    {
+        $this->loadMissing('assignedRoles');
+        $roles = $this->assignedRoles->pluck('role')->all();
+
+        if ($roles === []) {
+            $roles[] = $this->is_superadmin ? 'superadmin' : ((string) ($this->role ?: 'user'));
+        }
+
+        return array_values(array_unique(array_map('strval', $roles)));
+    }
+
+    public function hasRole(string $role): bool
+    {
+        return in_array($role, $this->roleNames(), true);
+    }
+
+    /**
+     * Query users that carry a role, including legacy rows whose role has
+     * not yet been copied into the assignment table.
+     */
+    public function scopeWithRole(Builder $query, string $role): Builder
+    {
+        return $query->where(function (Builder $users) use ($role): void {
+            $users->whereHas('assignedRoles', fn (Builder $roles) => $roles->where('role', $role))
+                ->orWhere(function (Builder $legacy) use ($role): void {
+                    $legacy->where('role', $role)
+                        ->whereDoesntHave('assignedRoles');
+                });
+        });
+    }
+
+    /**
+     * Replace an account's role assignments after the caller validates them.
+     *
+     * @param array<int, string> $roles
+     */
+    public function syncRoles(array $roles): void
+    {
+        $roles = array_values(array_unique(array_map('strval', $roles)));
+
+        if ($roles === []) {
+            throw new \InvalidArgumentException('An account must have at least one role.');
+        }
+
+        DB::transaction(function () use ($roles): void {
+            $this->assignedRoles()->delete();
+
+            foreach ($roles as $role) {
+                $this->assignedRoles()->create(['role' => $role]);
+            }
+        });
+        $this->unsetRelation('assignedRoles');
+    }
 
     /**
      * The school this account belongs to (District → School → User) —
@@ -98,8 +170,20 @@ class User extends Authenticatable
     protected static function booted(): void
     {
         static::created(function (User $user): void {
+            $user->syncRoles([
+                $user->is_superadmin ? 'superadmin' : ((string) ($user->role ?: 'user')),
+            ]);
+
             if ($user->school_id !== null) {
                 $user->assignedSchools()->syncWithoutDetaching([(int) $user->school_id]);
+            }
+        });
+
+        static::updated(function (User $user): void {
+            if ($user->wasChanged('role') || $user->wasChanged('is_superadmin')) {
+                $user->syncRoles([
+                    $user->is_superadmin ? 'superadmin' : ((string) ($user->role ?: 'user')),
+                ]);
             }
         });
     }
@@ -109,17 +193,17 @@ class User extends Authenticatable
      */
     public function hasAdminAccess(): bool
     {
-        return $this->is_superadmin || $this->role === 'administrator';
+        return $this->is_superadmin || $this->hasRole('administrator');
     }
 
     public function requiresPasswordChange(): bool
     {
-        return $this->must_change_password && $this->role !== 'viewer';
+        return $this->must_change_password && ! $this->hasRole('viewer');
     }
 
     public function isBudgetRole(): bool
     {
-        return ! $this->is_superadmin && $this->role === 'budget';
+        return ! $this->is_superadmin && $this->hasRole('budget');
     }
 
     /**
@@ -135,7 +219,7 @@ class User extends Authenticatable
      */
     public function isBookkeeperRole(): bool
     {
-        return ! $this->is_superadmin && $this->role === 'bookkeeper';
+        return ! $this->is_superadmin && $this->hasRole('bookkeeper');
     }
 
     /**
@@ -149,7 +233,7 @@ class User extends Authenticatable
      */
     public function isPsdsRole(): bool
     {
-        return ! $this->is_superadmin && $this->role === 'psds';
+        return ! $this->is_superadmin && $this->hasRole('psds');
     }
 
     /**
@@ -163,7 +247,7 @@ class User extends Authenticatable
     {
         return $this->hasAdminAccess()
             || $this->isBudgetRole()
-            || (! $this->is_superadmin && $this->role === 'viewer');
+            || (! $this->is_superadmin && $this->hasRole('viewer'));
     }
 
     /** The school level assigned to this account ("ELEMENTARY" / "HIGH_SCHOOL"). */
@@ -310,30 +394,27 @@ class User extends Authenticatable
     {
         return $this->hasAdminAccess()
             || $this->isBudgetRole()
-            || (! $this->is_superadmin && $this->role === 'viewer');
+            || (! $this->is_superadmin && $this->hasRole('viewer'));
     }
 
     /** Whether this account may view submitted OPCRFs across School Heads. */
     public function canReviewAllOpcrfSubmissions(): bool
     {
-        return ! $this->is_superadmin && $this->role === 'viewer';
+        return ! $this->is_superadmin && $this->hasRole('viewer');
     }
 
     /** Whether this account may download its own OPCRF template. */
     public function canAccessOpcrfTemplate(): bool
     {
-        return ! $this->hasAdminAccess()
-            && $this->role !== 'superadmin'
-            && ! $this->isBudgetRole()
-            && ! $this->isPsdsRole()
-            && $this->role !== 'viewer';
+        return ! $this->is_superadmin
+            && $this->hasRole('user');
     }
 
     /** Whether this account may view the OPCRF parts and schedule page. */
     public function canViewOpcrfParts(): bool
     {
         return $this->canAccessOpcrfTemplate()
-            || (! $this->is_superadmin && $this->role === 'viewer');
+            || (! $this->is_superadmin && $this->hasRole('viewer'));
     }
 
     /**
@@ -384,7 +465,7 @@ class User extends Authenticatable
     /** Whether this account may manage accounts and school organization. */
     public function canManageUsersAndSchools(): bool
     {
-        return $this->role === 'administrator' && ! $this->is_superadmin;
+        return $this->hasRole('administrator') && ! $this->is_superadmin;
     }
 
     public function roleLabel(): string
@@ -393,11 +474,23 @@ class User extends Authenticatable
             return 'Super Admin';
         }
 
-        return match ($this->role) {
+        return implode(' + ', array_map(
+            fn (string $role): string => self::roleDisplayName($role),
+            $this->roleNames(),
+        ));
+    }
+
+    public static function roleDisplayName(string $role): string
+    {
+        return match ($role) {
+            'superadmin' => 'Super Admin',
             'administrator' => 'Administrator',
             'bookkeeper' => 'Bookkeeper',
             'budget' => 'Budget',
             'psds' => 'PSDS',
+            'cid' => 'CID',
+            'sgod' => 'SGOD',
+            'osds' => 'OSDS',
             'viewer' => 'SDS Viewer / Validator',
             default => 'SH',
         };
@@ -410,7 +503,7 @@ class User extends Authenticatable
      */
     public function canAccessWfp(): bool
     {
-        return ! $this->is_superadmin && $this->role === 'user';
+        return ! $this->is_superadmin && $this->hasRole('user');
     }
 
     /**
@@ -434,7 +527,7 @@ class User extends Authenticatable
      */
     public function canManageWfp(): bool
     {
-        return ! $this->is_superadmin && $this->role === 'user';
+        return ! $this->is_superadmin && $this->hasRole('user');
     }
 
     /**
@@ -629,18 +722,14 @@ class User extends Authenticatable
     /**
      * Whether this account uses the staff-facing school pages (OPCRF, MOV).
      *
-     * Those pages are the non-administrative school work, so the
-     * administrative side (including superadmins) is refused. The Bookkeeper
-     * is excluded as well: its module is the division-wide checking pages
-     * alone, so it carries no OPCRF or MOV destination of its own. The PSDS
-     * is excluded for the same reason: it monitors submission status, it
-     * never authors a document.
+     * Only School Heads and SDS Viewers have defined access to these pages.
+     * Other roles, including newly added roles without an access policy,
+     * remain denied until their permissions are specified.
      */
     public function canAccessStaffPages(): bool
     {
-        return ! $this->hasAdminAccess()
-            && ! $this->isBookkeeperRole()
-            && ! $this->isPsdsRole();
+        return ! $this->is_superadmin
+            && ($this->hasRole('user') || $this->hasRole('viewer'));
     }
 
     /**
@@ -653,7 +742,7 @@ class User extends Authenticatable
      */
     public function canAccessAip(): bool
     {
-        return ! $this->is_superadmin && $this->role === 'user';
+        return ! $this->is_superadmin && $this->hasRole('user');
     }
 
     /**
@@ -665,7 +754,7 @@ class User extends Authenticatable
     public function canAccessSip(): bool
     {
         return $this->hasAdminAccess()
-            || (! $this->is_superadmin && in_array($this->role, ['user', 'viewer'], true));
+            || (! $this->is_superadmin && ($this->hasRole('user') || $this->hasRole('viewer')));
     }
 
     /**

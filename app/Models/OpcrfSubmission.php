@@ -816,7 +816,7 @@ class OpcrfSubmission extends Model
      */
     public function scopeVisibleTo(Builder $query, User $reviewer): Builder
     {
-        if ($reviewer->role === 'administrator' && ! $reviewer->is_superadmin) {
+        if ($reviewer->hasRole('administrator') && ! $reviewer->is_superadmin) {
             return $query;
         }
 
@@ -840,10 +840,10 @@ class OpcrfSubmission extends Model
         return $query
             ->where('opcrf_part', self::FULL_WORKBOOK)
             ->whereHas('assignedTo', fn (Builder $assigned): Builder => $assigned
-                ->where('role', 'viewer')
+                ->withRole('viewer')
                 ->where('is_superadmin', false))
             ->whereHas('user', fn (Builder $owner): Builder => $owner
-                ->where('role', 'user')
+                ->withRole('user')
                 ->where('is_superadmin', false))
             ->whereIn('status', [self::STATUS_PENDING, self::STATUS_RESUBMITTED]);
     }
@@ -867,7 +867,7 @@ class OpcrfSubmission extends Model
     {
         $query = $query->visibleTo($reviewer);
 
-        if (! ($reviewer->role === 'administrator' && ! $reviewer->is_superadmin)) {
+        if (! ($reviewer->hasRole('administrator') && ! $reviewer->is_superadmin)) {
             $query->where(function (Builder $held) use ($reviewer): void {
                 $held->whereNull('assigned_to')->orWhere('assigned_to', $reviewer->id);
             });
@@ -1007,12 +1007,12 @@ class OpcrfSubmission extends Model
         return $user?->canReviewAllOpcrfSubmissions() === true
             && $this->opcrf_part === self::FULL_WORKBOOK
             && $this->assignedTo()
-                ->where('role', 'viewer')
+                ->withRole('viewer')
                 ->where('is_superadmin', false)
                 ->exists()
             && in_array($this->status, [self::STATUS_PENDING, self::STATUS_RESUBMITTED], true)
             && $this->user()
-                ->where('role', 'user')
+                ->withRole('user')
                 ->where('is_superadmin', false)
                 ->exists();
     }

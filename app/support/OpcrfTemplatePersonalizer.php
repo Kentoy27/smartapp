@@ -141,7 +141,13 @@ class OpcrfTemplatePersonalizer
             return $position;
         }
 
-        $role = trim((string) $user->role);
+        $roles = $user->roleNames();
+
+        if (count($roles) !== 1) {
+            return '';
+        }
+
+        $role = trim($roles[0]);
 
         if ($role === '' || in_array(mb_strtolower($role), self::NON_POSITION_ROLES, true)) {
             return '';
@@ -154,7 +160,21 @@ class OpcrfTemplatePersonalizer
      * Role values that describe what an account may DO, not what the person
      * does for a living — never printed into the Position box.
      */
-    private const NON_POSITION_ROLES = ['user', 'staff', 'superadmin', 'admin', 'member'];
+    private const NON_POSITION_ROLES = [
+        'user',
+        'staff',
+        'viewer',
+        'bookkeeper',
+        'budget',
+        'psds',
+        'cid',
+        'sgod',
+        'osds',
+        'administrator',
+        'superadmin',
+        'admin',
+        'member',
+    ];
 
     /**
      * The download name: "OPCRF_Juan_Dela_Cruz.xlsx" — the real registered

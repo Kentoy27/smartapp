@@ -42,7 +42,7 @@ class OpcrfViewerSubmissions extends Component
 
         return OpcrfSubmission::query()
             ->whereHas('user', fn (Builder $user): Builder => $user
-                ->where('role', 'user')
+                ->withRole('user')
                 ->where('is_superadmin', false))
             ->when($search !== '', function (Builder $submissions) use ($search): void {
                 $term = '%'.$search.'%';
@@ -84,7 +84,7 @@ class OpcrfViewerSubmissions extends Component
             OpcrfSubmission::query()
                 ->whereKey($submissionId)
                 ->whereHas('user', fn (Builder $user): Builder => $user
-                    ->where('role', 'user')
+                    ->withRole('user')
                     ->where('is_superadmin', false))
                 ->exists(),
             404
@@ -110,7 +110,7 @@ class OpcrfViewerSubmissions extends Component
         return OpcrfSubmission::query()
             ->whereKey($this->viewingId)
             ->whereHas('user', fn (Builder $user): Builder => $user
-                ->where('role', 'user')
+                ->withRole('user')
                 ->where('is_superadmin', false))
             ->with('user.school.district')
             ->first();

@@ -248,7 +248,7 @@ class WfpPlanEditor extends Component
             ? Auth::user()
             : User::query()
                 ->where('school_id', $plan->school_id)
-                ->where('role', 'user')
+                ->withRole('user')
                 ->orderBy('name')
                 ->orderBy('username')
                 ->get()

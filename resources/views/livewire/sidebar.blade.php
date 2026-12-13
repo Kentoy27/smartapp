@@ -38,6 +38,7 @@
                 <button
                     type="button"
                     class="nav-item nav-item--toggle{{ $groupIsActive ? ' active' : '' }}"
+                    title="{{ $item['label'] }}"
                     wire:click="{{ $groupAction }}('{{ $groupActionValue }}')"
                     aria-expanded="{{ isset($openGroups[$item['path']]) ? 'true' : 'false' }}"
                     aria-controls="sidebar-group-{{ $item['path'] }}"
@@ -94,7 +95,8 @@
         @else
             <a
                 href="{{ route($item['route']) }}"
-                class="nav-item{{ request()->routeIs($item['route']) ? ' active' : '' }}"
+                class="nav-item{{ ($item['section'] ?? null) === 'Resources' ? ' nav-item--resource' : '' }}{{ request()->routeIs($item['route']) ? ' active' : '' }}"
+                title="{{ $item['label'] }}"
                 wire:navigate.hover
                 wire:current.exact="active"
                 wire:key="sidebar-{{ $item['path'] }}"

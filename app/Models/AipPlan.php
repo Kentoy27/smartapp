@@ -402,7 +402,7 @@ class AipPlan extends Model
     {
         return $user !== null && (
             $user->hasAdminAccess()
-            || ($user->role === 'viewer'
+            || ($user->hasRole('viewer')
                 && $this->assigned_to !== null
                 && (int) $this->assigned_to === (int) $user->id
                 && $this->canBeReviewedBy($user))
@@ -469,7 +469,7 @@ class AipPlan extends Model
     {
         $query = $query->visibleTo($reviewer);
 
-        if ($reviewer->role === 'viewer') {
+        if ($reviewer->hasRole('viewer')) {
             $query->where(function (Builder $held) use ($reviewer): void {
                 $held->where('assigned_to', $reviewer->id)
                     ->orWhere(function (Builder $legacy) use ($reviewer): void {
@@ -816,7 +816,7 @@ class AipPlan extends Model
                 ->where('username', $username)
                 ->where(function (Builder $role) use ($index): void {
                     if ($index === 0) {
-                        $role->where('role', 'viewer')
+                        $role->withRole('viewer')
                             ->orWhere('is_superadmin', true)
                             ->orWhere('role', 'administrator');
                     } else {

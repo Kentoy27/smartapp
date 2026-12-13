@@ -21,6 +21,19 @@ use Livewire\WithPagination;
 #[Title('Users — SmartApp')]
 class UsersTable extends Component
 {
+    private const ASSIGNABLE_ROLES = [
+        'user',
+        'viewer',
+        'bookkeeper',
+        'budget',
+        'psds',
+        'cid',
+        'sgod',
+        'osds',
+        'administrator',
+        'superadmin',
+    ];
+
     use ManagesAssignedDistricts;
     use ManagesAssignedSchools;
     use WithPagination;
@@ -66,6 +79,9 @@ class UsersTable extends Component
     public string $roleUsername = '';
 
     public string $selectedRole = 'user';
+
+    /** @var array<int, string> */
+    public array $selectedRoles = ['user'];
 
     public bool $showDeleteModal = false;
 
@@ -126,13 +142,10 @@ class UsersTable extends Component
 
     public string $password = '';
 
-    /**
-     * Role selection in the add/edit modal. Only administrators may set or
-     * change it (enforced server-side); it renders only for them.
-     */
-    public bool $isSuperadmin = false;
-
     public string $role = 'user';
+
+    /** @var array<int, string> */
+    public array $roles = ['user'];
 
     /**
      * Success toast shown after a user is created, updated, or removed.
@@ -192,13 +205,14 @@ class UsersTable extends Component
             // Passwords must be at least eight characters; school IDs are
             // never used as account passwords.
             'password' => $passwordRules,
-            'role' => ['required', Rule::in(['user', 'viewer', 'bookkeeper', 'budget', 'psds', 'administrator', 'superadmin'])],
+            'roles' => ['required', 'array', 'min:1'],
+            'roles.*' => ['required', 'string', 'distinct', Rule::in(self::ASSIGNABLE_ROLES)],
         ];
 
         // The Bookkeeper's roster is edited in this same modal, so its rules
         // are part of the form exactly while the form IS a Bookkeeper's — for
         // the other roles a crafted list is ignored rather than saved.
-        if ($this->role === 'bookkeeper') {
+        if ($this->hasSelectedRole('bookkeeper')) {
             $rules = array_merge($rules, $this->assignedSchoolRules());
         }
 
@@ -206,7 +220,7 @@ class UsersTable extends Component
         // required exactly while the form IS a PSDS's, so a PSDS can never
         // be saved without a district and a crafted list on any other role
         // is ignored.
-        if ($this->role === 'psds') {
+        if ($this->hasSelectedRole('psds')) {
             $rules = array_merge($rules, $this->assignedDistrictRules());
         }
 
@@ -238,8 +252,8 @@ class UsersTable extends Component
         $this->resetForm();
         $this->resetValidation();
         $this->editingUserId = null;
-        $this->isSuperadmin = false;
         $this->role = 'user';
+        $this->roles = ['user'];
         $this->showCreateModal = true;
     }
 
@@ -279,8 +293,8 @@ class UsersTable extends Component
         $this->usernamePrefill = ''; // the stored login is theirs, not our default
         $this->email = (string) $user->email;
         $this->password = ''; // blank = keep the current password
-        $this->isSuperadmin = (bool) $user->is_superadmin;
-        $this->role = $user->is_superadmin ? 'superadmin' : ($user->role ?: 'user');
+        $this->roles = $user->roleNames();
+        $this->role = $this->roles[0] ?? 'user';
         $this->showCreateModal = true;
     }
 
@@ -300,7 +314,8 @@ class UsersTable extends Component
 
         $this->roleUserId = $user->id;
         $this->roleUsername = $user->username;
-        $this->selectedRole = $user->is_superadmin ? 'superadmin' : ($user->role ?: 'user');
+        $this->selectedRoles = $user->roleNames();
+        $this->selectedRole = $this->selectedRoles[0] ?? 'user';
         $this->showRoleModal = true;
         $this->resetValidation();
     }
@@ -311,6 +326,7 @@ class UsersTable extends Component
         $this->roleUserId = null;
         $this->roleUsername = '';
         $this->selectedRole = 'user';
+        $this->selectedRoles = ['user'];
         $this->resetValidation();
     }
 
@@ -320,27 +336,27 @@ class UsersTable extends Component
         abort_unless($this->canAssignRoles(), 403);
 
         $validated = $this->validate([
-            'selectedRole' => ['required', Rule::in(['user', 'viewer', 'bookkeeper', 'budget', 'psds', 'administrator', 'superadmin'])],
+            'selectedRoles' => ['required', 'array', 'min:1'],
+            'selectedRoles.*' => ['required', 'string', 'distinct', Rule::in(self::ASSIGNABLE_ROLES)],
         ]);
+        if ($this->hasExclusiveRoleConflict($validated['selectedRoles'])) {
+            $this->addError('selectedRoles', 'Administrator and Super Admin must be assigned alone.');
+
+            return;
+        }
 
         $user = User::findOrFail($this->roleUserId);
         abort_if($user->is($this->authenticatedUser()), 403);
 
+        $primaryRole = $validated['selectedRoles'][0];
         $user->forceFill([
-            'role' => $validated['selectedRole'],
-            'is_superadmin' => $validated['selectedRole'] === 'superadmin',
+            'role' => $primaryRole,
+            'is_superadmin' => $primaryRole === 'superadmin',
         ])->save();
+        $user->syncRoles($validated['selectedRoles']);
 
         $username = $user->username;
-        $role = match ($validated['selectedRole']) {
-            'superadmin' => 'Super Admin',
-            'administrator' => 'Administrator',
-            'bookkeeper' => 'Bookkeeper',
-            'budget' => 'Budget',
-            'psds' => 'PSDS',
-            'viewer' => 'SDS Viewer / Validator',
-            default => 'SH',
-        };
+        $role = implode(' + ', array_map(User::roleDisplayName(...), $validated['selectedRoles']));
 
         $this->closeRoleModal();
         $this->successMessage = "Role updated — {$username} is now {$role}.";
@@ -433,8 +449,8 @@ class UsersTable extends Component
         $this->usernamePrefill = '';
         $this->email = '';
         $this->password = '';
-        $this->isSuperadmin = false;
         $this->role = 'user';
+        $this->roles = ['user'];
     }
 
     /**
@@ -449,12 +465,91 @@ class UsersTable extends Component
 
     public function setRole(string $role): void
     {
-        if (! in_array($role, ['user', 'viewer', 'bookkeeper', 'budget', 'psds', 'administrator', 'superadmin'], true)) {
+        if (! in_array($role, self::ASSIGNABLE_ROLES, true)) {
             return;
         }
 
         $this->role = $role;
-        $this->isSuperadmin = $role === 'superadmin';
+        $this->roles = [$role];
+    }
+
+    /**
+     * Keep the legacy primary-role property in sync for form behavior.
+     *
+     * @param array<int, string> $roles
+     */
+    public function updatedRoles(array $roles): void
+    {
+        $this->role = isset($roles[0]) && in_array($roles[0], self::ASSIGNABLE_ROLES, true)
+            ? $roles[0]
+            : 'user';
+        if (! $this->belongsToSchool()) {
+            $this->school_division = '';
+            $this->school_id_choice = '';
+            $this->usernamePrefill = '';
+            $this->division_access = [];
+            $this->resetAssignedSchools();
+        }
+
+        if (! $this->hasSelectedRole('psds')) {
+            $this->resetAssignedDistricts();
+        }
+
+        $this->resetValidation(['roles', 'roles.*', 'school_division', 'school_id_choice']);
+    }
+
+    public function updatedRole(string $role): void
+    {
+        if (in_array($role, self::ASSIGNABLE_ROLES, true)) {
+            $this->roles = [$role];
+        }
+
+        if (! in_array($role, ['user', 'bookkeeper'], true)) {
+            $this->school_division = '';
+            $this->school_id_choice = '';
+            $this->usernamePrefill = '';
+            $this->division_access = [];
+            $this->resetAssignedSchools();
+        }
+
+        if ($role !== 'psds') {
+            $this->resetAssignedDistricts();
+        }
+    }
+
+    public function updatedSelectedRole(string $role): void
+    {
+        if (in_array($role, self::ASSIGNABLE_ROLES, true)) {
+            $this->selectedRoles = [$role];
+        }
+    }
+
+    /**
+     * @param array<int, string> $roles
+     */
+    public function updatedSelectedRoles(array $roles): void
+    {
+        $this->selectedRole = isset($roles[0]) && in_array($roles[0], self::ASSIGNABLE_ROLES, true)
+            ? $roles[0]
+            : 'user';
+        $this->resetValidation(['selectedRoles', 'selectedRoles.*']);
+    }
+
+    private function hasSelectedRole(string $role): bool
+    {
+        return in_array($role, $this->roles, true);
+    }
+
+    /**
+     * Administrative roles are intentionally exclusive to avoid accidental
+     * privilege escalation when ordinary roles are combined.
+     *
+     * @param array<int, string> $roles
+     */
+    private function hasExclusiveRoleConflict(array $roles): bool
+    {
+        return count($roles) > 1
+            && (in_array('administrator', $roles, true) || in_array('superadmin', $roles, true));
     }
 
     /**
@@ -464,7 +559,7 @@ class UsersTable extends Component
      */
     public function isSchoolHead(): bool
     {
-        return $this->role === 'user';
+        return $this->hasSelectedRole('user');
     }
 
     /**
@@ -476,7 +571,7 @@ class UsersTable extends Component
      */
     public function belongsToSchool(): bool
     {
-        return in_array($this->role, ['user', 'bookkeeper'], true);
+        return $this->hasSelectedRole('user') || $this->hasSelectedRole('bookkeeper');
     }
 
     /**
@@ -516,31 +611,6 @@ class UsersTable extends Component
         $this->resetValidation(['division_access', 'division_access.*']);
     }
 
-    public function updatedRole(string $role): void
-    {
-        $this->isSuperadmin = $role === 'superadmin';
-
-        // Switching to a role that carries no school hides the cascade, so
-        // drop whatever it held — otherwise a hidden selection would silently
-        // attach the account to a school on save. The assignment picker is
-        // dropped with it: a role with no roster must not carry one into a
-        // save from behind a hidden field.
-        if (! in_array($role, ['user', 'bookkeeper'], true)) {
-            $this->school_division = '';
-            $this->school_id_choice = '';
-            $this->usernamePrefill = '';
-            $this->division_access = [];
-            $this->resetAssignedSchools();
-        }
-
-        // The district picker is the PSDS's field alone: switching away from
-        // the role drops its list, so a hidden selection never rides along
-        // into a save.
-        if ($role !== 'psds') {
-            $this->resetAssignedDistricts();
-        }
-    }
-
     /**
      * The server-side classification written on save: the explicit access
      * list, plus the broad level and default sublevel derived from it for
@@ -552,9 +622,9 @@ class UsersTable extends Component
      *
      * @return array{school_level: string, school_sublevel: string, division_access: ?array<int, string>}
      */
-    private function classificationFor(string $role, ?string $preferredSublevel = null): array
+    private function classificationFor(array $roles, ?string $preferredSublevel = null): array
     {
-        if (! in_array($role, ['user', 'bookkeeper'], true) || ! $this->canAssignRoles()) {
+        if (! array_intersect($roles, ['user', 'bookkeeper']) || ! $this->canAssignRoles()) {
             return [
                 'school_level' => SchoolDivision::LEVEL_ELEMENTARY,
                 'school_sublevel' => SchoolDivision::SUBLEVEL_NONE,
@@ -610,17 +680,21 @@ class UsersTable extends Component
         $this->authorizeManager();
 
         $validated = $this->validate();
-        $selectedRole = $this->canAssignRoles()
-            ? ($this->isSuperadmin ? 'superadmin' : $validated['role'])
-            : 'user';
+        $selectedRoles = $this->canAssignRoles() ? $validated['roles'] : ['user'];
+        if ($this->hasExclusiveRoleConflict($selectedRoles)) {
+            $this->addError('roles', 'Administrator and Super Admin must be assigned alone.');
 
-        $classification = $this->classificationFor($selectedRole);
+            return;
+        }
+        $selectedRole = $selectedRoles[0];
+
+        $classification = $this->classificationFor($selectedRoles);
 
         $user = new User;
         $user->forceFill([
             // SH and Bookkeeper are both school-side roles; for the others a
             // crafted school choice is dropped rather than attached.
-            'school_id' => in_array($selectedRole, ['user', 'bookkeeper'], true) && $validated['school_id_choice'] !== ''
+            'school_id' => array_intersect($selectedRoles, ['user', 'bookkeeper']) && $validated['school_id_choice'] !== ''
                 ? (int) $validated['school_id_choice']
                 : null,
             'school_level' => $classification['school_level'],
@@ -633,6 +707,7 @@ class UsersTable extends Component
             'role' => $selectedRole,
             'is_superadmin' => $selectedRole === 'superadmin',
         ])->save();
+        $user->syncRoles($selectedRoles);
 
         // The model seeds the account's base school into its roster at
         // creation; the administrator's own list — which already holds the
@@ -640,7 +715,7 @@ class UsersTable extends Component
         // replaces that seed when a list was actually chosen. Only schools
         // that exist survive the sync (the model re-checks), so a crafted
         // payload cannot reach the pivot.
-        if ($selectedRole === 'bookkeeper') {
+        if (in_array('bookkeeper', $selectedRoles, true)) {
             $chosen = array_map(intval(...), $validated['assigned_schools'] ?? []);
 
             if ($chosen !== []) {
@@ -652,7 +727,7 @@ class UsersTable extends Component
         // required by the form, and only districts that exist survive the
         // sync (the model re-checks), so a crafted payload cannot reach the
         // pivot.
-        if ($selectedRole === 'psds') {
+        if (in_array('psds', $selectedRoles, true)) {
             $user->syncAssignedDistricts(array_map(intval(...), $validated['assigned_districts'] ?? []));
         }
 
@@ -664,16 +739,22 @@ class UsersTable extends Component
         // Jump to page 1 (newest first) so the fresh account is visible.
         $this->resetPage();
 
-        $roleDescription = match ($user->role) {
+        $roleDescription = match ($selectedRole) {
             'superadmin' => 'a super admin',
             'administrator' => 'an administrator',
             'bookkeeper' => 'a bookkeeper',
             'budget' => 'a Budget user',
             'psds' => 'a PSDS',
+            'cid' => 'a CID user',
+            'sgod' => 'an SGOD user',
+            'osds' => 'an OSDS user',
             'viewer' => 'a viewer',
             default => 'a user',
         };
-        $this->successMessage = "Account created — {$user->username} was added as {$roleDescription}.";
+        $this->successMessage = count($selectedRoles) === 1
+            ? "Account created — {$user->username} was added as {$roleDescription}."
+            : "Account created — {$user->username} was added with "
+                .implode(' + ', array_map(User::roleDisplayName(...), $selectedRoles)).' role access.';
 
         $this->announce();
     }
@@ -690,13 +771,19 @@ class UsersTable extends Component
         $user = User::findOrFail($this->editingUserId);
 
         $validated = $this->validate();
-        $selectedRole = $this->canAssignRoles()
-            ? $validated['role']
-            : 'user';
+        $selectedRoles = $this->canAssignRoles() && ! $user->is($this->authenticatedUser())
+            ? $validated['roles']
+            : $user->roleNames();
+        if ($this->hasExclusiveRoleConflict($selectedRoles)) {
+            $this->addError('roles', 'Administrator and Super Admin must be assigned alone.');
 
-        $classification = $this->classificationFor($selectedRole, $user->schoolSublevel());
+            return;
+        }
+        $selectedRole = $selectedRoles[0];
 
-        $user->school_id = in_array($selectedRole, ['user', 'bookkeeper'], true) && $validated['school_id_choice'] !== ''
+        $classification = $this->classificationFor($selectedRoles, $user->schoolSublevel());
+
+        $user->school_id = array_intersect($selectedRoles, ['user', 'bookkeeper']) && $validated['school_id_choice'] !== ''
             ? (int) $validated['school_id_choice']
             : null;
         $user->school_level = $classification['school_level'];
@@ -718,6 +805,9 @@ class UsersTable extends Component
         }
 
         $user->save();
+        if ($this->canAssignRoles() && ! $user->is($this->authenticatedUser())) {
+            $user->syncRoles($selectedRoles);
+        }
 
         // The school-side roster follows the save. A School Head works
         // nowhere but their own school, so their roster is exactly that; a
@@ -726,16 +816,16 @@ class UsersTable extends Component
         // deliberate revocation, not a field the administrator never saw.
         // Roles that carry no school keep whatever they had: nothing reads
         // their roster.
-        if ($selectedRole === 'user') {
+        if (in_array('user', $selectedRoles, true) && ! in_array('bookkeeper', $selectedRoles, true)) {
             $user->syncAssignedSchools($user->school_id !== null ? [(int) $user->school_id] : []);
-        } elseif ($selectedRole === 'bookkeeper') {
+        } elseif (in_array('bookkeeper', $selectedRoles, true)) {
             $user->syncAssignedSchools(array_map(intval(...), $validated['assigned_schools'] ?? []));
         }
 
         // The PSDS's district reach follows the save the same way: the
         // modal's list is exactly what is written, and it is required by the
         // form while the role is PSDS.
-        if ($selectedRole === 'psds') {
+        if (in_array('psds', $selectedRoles, true)) {
             $user->syncAssignedDistricts(array_map(intval(...), $validated['assigned_districts'] ?? []));
         }
 
@@ -875,7 +965,7 @@ class UsersTable extends Component
         // joins the assignment list the moment it is picked: the list on
         // screen is then exactly what a save writes. The administrator can
         // still take it off the list like any other school.
-        if ($this->role === 'bookkeeper' && $this->school_id_choice !== '') {
+        if ($this->hasSelectedRole('bookkeeper') && $this->school_id_choice !== '') {
             $this->addAssignedSchool((int) $this->school_id_choice);
         }
 
@@ -906,6 +996,7 @@ class UsersTable extends Component
         $this->authorizeManager();
 
         return User::query()
+            ->with('assignedRoles')
             ->when($this->search !== '', function ($query) {
                 $term = '%'.str_replace('%', '\%', $this->search).'%';
 
@@ -993,7 +1084,7 @@ class UsersTable extends Component
     public function canResetPassword(User $user): bool
     {
         return (bool) $this->authenticatedUser()?->canManageUsersAndSchools()
-            && $user->role === 'user'
+            && $user->hasRole('user')
             && $user->school_id !== null;
     }
 

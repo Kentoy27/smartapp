@@ -54,7 +54,8 @@ class SipSubmission extends Model
         }
 
         return $user->hasAdminAccess()
-            || $user->role !== 'user'
+            || ! $user->hasRole('user')
+            || $user->hasRole('viewer')
             || (int) $user->school_id === (int) $this->school_id;
     }
 }

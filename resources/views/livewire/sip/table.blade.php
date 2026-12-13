@@ -33,7 +33,7 @@
             @endif
         </div>
 
-        @if (auth()->user()?->role === 'user' && auth()->user()?->school_id === null)
+        @if (auth()->user()?->hasRole('user') && auth()->user()?->school_id === null)
             <p class="card-text">Your account is not assigned to a school yet. Ask an administrator to assign your school.</p>
         @elseif ($this->schools->isEmpty())
             <p class="card-text">

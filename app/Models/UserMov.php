@@ -204,7 +204,7 @@ class UserMov extends Model
 
         if ($user->isPsdsRole()) {
             $owner = $this->user()
-                ->where('role', 'user')
+                ->withRole('user')
                 ->where('is_superadmin', false)
                 ->whereNotNull('school_id')
                 ->first(['id', 'school_id']);
@@ -217,10 +217,10 @@ class UserMov extends Model
                 ->where('user_id', $this->user_id)
                 ->where('opcrf_part', OpcrfSubmission::FULL_WORKBOOK)
                 ->whereHas('assignedTo', fn ($assigned) => $assigned
-                    ->where('role', 'viewer')
+                    ->withRole('viewer')
                     ->where('is_superadmin', false))
                 ->whereHas('user', fn ($owner) => $owner
-                    ->where('role', 'user')
+                    ->withRole('user')
                     ->where('is_superadmin', false))
                 ->whereIn('status', [
                     OpcrfSubmission::STATUS_PENDING,

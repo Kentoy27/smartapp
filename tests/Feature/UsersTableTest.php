@@ -89,6 +89,97 @@ class UsersTableTest extends TestCase
         $this->assertFalse($target->is_superadmin);
     }
 
+    public function test_administrator_can_assign_cid_sgod_and_osds_roles(): void
+    {
+        $admin = User::factory()->create(['is_superadmin' => false, 'role' => 'administrator']);
+        $target = User::factory()->create(['is_superadmin' => false, 'role' => 'user']);
+
+        foreach (['cid', 'sgod', 'osds'] as $role) {
+            Livewire::actingAs($admin)
+                ->test('users-table')
+                ->call('openRoleModal', $target->id)
+                ->set('selectedRole', $role)
+                ->call('updateRole')
+                ->assertHasNoErrors();
+
+            $target->refresh();
+            $this->assertSame($role, $target->role);
+            $this->assertSame(strtoupper($role), $target->roleLabel());
+            $this->assertFalse($target->hasAdminAccess());
+            $this->assertFalse($target->canAccessStaffPages());
+            $this->assertFalse($target->canAccessOpcrfTemplate());
+            $this->assertFalse($target->canAccessAip());
+            $this->assertFalse($target->canAccessWfp());
+            $this->assertFalse($target->canAccessSip());
+        }
+    }
+
+    public function test_account_can_have_multiple_roles_and_combines_their_permissions(): void
+    {
+        $admin = User::factory()->create(['is_superadmin' => false, 'role' => 'administrator']);
+        $target = User::factory()->create(['is_superadmin' => false, 'role' => 'cid']);
+
+        Livewire::actingAs($admin)
+            ->test('users-table')
+            ->call('openRoleModal', $target->id)
+            ->set('selectedRoles', ['viewer', 'cid'])
+            ->call('updateRole')
+            ->assertHasNoErrors()
+            ->assertSet('showRoleModal', false);
+
+        $target->refresh();
+        $this->assertSame(['viewer', 'cid'], $target->roleNames());
+        $this->assertSame('SDS Viewer / Validator + CID', $target->roleLabel());
+        $this->assertTrue($target->canReviewAllOpcrfSubmissions());
+        $this->assertTrue($target->canAccessStaffPages());
+        $this->assertFalse($target->canAccessAip());
+        $this->assertSame($target->id, User::query()->withRole('viewer')->findOrFail($target->id)->id);
+
+        $routes = array_column(Livewire::actingAs($target)->test('sidebar')->instance()->items(), 'route');
+        $this->assertContains('opcrf.review', $routes);
+        $this->assertContains('aip.review', $routes);
+    }
+
+    public function test_administrator_can_create_an_account_with_multiple_roles(): void
+    {
+        $admin = User::factory()->create(['is_superadmin' => false, 'role' => 'administrator']);
+
+        Livewire::actingAs($admin)
+            ->test('users-table')
+            ->call('openCreateModal')
+            ->set('roles', ['viewer', 'cid'])
+            ->set('name', 'Viewer CID Account')
+            ->set('username', 'viewer_cid')
+            ->set('email', 'viewer_cid@example.com')
+            ->set('password', 'password123')
+            ->call('saveUser')
+            ->assertHasNoErrors()
+            ->assertSet('successMessage', 'Account created — viewer_cid was added with SDS Viewer / Validator + CID role access.');
+
+        $created = User::where('username', 'viewer_cid')->firstOrFail();
+        $this->assertSame(['viewer', 'cid'], $created->roleNames());
+        $this->assertSame('SDS Viewer / Validator + CID', $created->roleLabel());
+        $this->assertTrue($created->canReviewAllOpcrfSubmissions());
+        $this->assertFalse($created->canAccessAip());
+        $this->assertNull($created->school_id);
+    }
+
+    public function test_administrative_roles_cannot_be_combined_with_other_roles(): void
+    {
+        $admin = User::factory()->create(['is_superadmin' => false, 'role' => 'administrator']);
+        $target = User::factory()->create(['is_superadmin' => false, 'role' => 'cid']);
+
+        Livewire::actingAs($admin)
+            ->test('users-table')
+            ->call('openRoleModal', $target->id)
+            ->set('selectedRoles', ['administrator', 'cid'])
+            ->call('updateRole')
+            ->assertHasErrors(['selectedRoles']);
+
+        $this->assertSame(['cid'], $target->fresh()->roleNames());
+        $this->assertFalse($target->fresh()->hasAdminAccess());
+    }
+
     public function test_assigning_the_school_head_role_does_not_force_a_password_change(): void
     {
         $admin = User::factory()->create(['is_superadmin' => false, 'role' => 'administrator']);
@@ -125,6 +216,41 @@ class UsersTableTest extends TestCase
         $this->assertSame('budget', $budget->role);
         $this->assertNull($budget->school_id);
         $this->assertFalse($budget->is_superadmin);
+    }
+
+    public function test_administrator_can_create_cid_sgod_and_osds_accounts(): void
+    {
+        $admin = User::factory()->create(['is_superadmin' => false, 'role' => 'administrator']);
+        $roles = [
+            'cid' => ['name' => 'CID Account', 'username' => 'cid_account', 'email' => 'cid@example.com'],
+            'sgod' => ['name' => 'SGOD Account', 'username' => 'sgod_account', 'email' => 'sgod@example.com'],
+            'osds' => ['name' => 'OSDS Account', 'username' => 'osds_account', 'email' => 'osds@example.com'],
+        ];
+
+        foreach ($roles as $role => $account) {
+            Livewire::actingAs($admin)
+                ->test('users-table')
+                ->call('openCreateModal')
+                ->assertSee(strtoupper($role))
+                ->set('role', $role)
+                ->set('name', $account['name'])
+                ->set('username', $account['username'])
+                ->set('email', $account['email'])
+                ->set('password', 'password123')
+                ->call('saveUser')
+                ->assertHasNoErrors();
+
+            $created = User::where('username', $account['username'])->firstOrFail();
+            $this->assertSame($role, $created->role);
+            $this->assertSame(strtoupper($role), $created->roleLabel());
+            $this->assertNull($created->school_id);
+            $this->assertFalse($created->hasAdminAccess());
+            $this->assertFalse($created->canAccessStaffPages());
+            $this->assertFalse($created->canAccessOpcrfTemplate());
+            $this->assertFalse($created->canAccessAip());
+            $this->assertFalse($created->canAccessWfp());
+            $this->assertFalse($created->canAccessSip());
+        }
     }
 
     public function test_users_can_be_deleted_but_not_yourself(): void
@@ -598,19 +724,15 @@ class UsersTableTest extends TestCase
     public function test_administrator_can_create_a_user_with_the_superadmin_role(): void
     {
         $admin = User::factory()->create(['is_superadmin' => false, 'role' => 'administrator']);
-        [$division, $school] = $this->createDivisionWithSchool();
 
         $component = Livewire::actingAs($admin)
             ->test('users-table')
             ->call('openCreateModal')
-            ->set('school_division', (string) $division->id)
-            ->set('school_id_choice', (string) $school->id)
-            ->set('division_access', ['ELEMENTARY'])
+            ->set('roles', ['superadmin'])
             ->set('name', 'Fresh Admin')
             ->set('username', 'freshadmin')
             ->set('email', 'freshadmin@example.com')
             ->set('password', 'StrongPassword123!')
-            ->set('isSuperadmin', true)
             ->call('saveUser')
             ->assertSet('successMessage', 'Account created — freshadmin was added as a super admin.');
 

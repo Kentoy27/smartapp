@@ -67,7 +67,10 @@ class SipTable extends Component
 
         return School::query()
             ->with(['district', 'divisionSettings', 'sipSubmissions.uploader'])
-            ->when($user->role === 'user', fn (Builder $query) => $query->whereKey($user->school_id))
+            ->when(
+                $user->hasRole('user') && ! $user->hasRole('viewer'),
+                fn (Builder $query) => $query->whereKey($user->school_id)
+            )
             ->when(trim($this->search) !== '', function (Builder $query): void {
                 $term = '%'.str_replace(['%', '_'], ['\\%', '\\_'], trim($this->search)).'%';
                 $query->where(function (Builder $query) use ($term): void {
